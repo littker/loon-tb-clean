@@ -1,0 +1,52 @@
+# 淘宝自制净化插件（Loon）
+
+两个文件：
+
+- `TB-AdClean.lpx` —— 插件本体（新版 Rewrite / Script 表达式语法，需 Loon ≥ 3.5.1 build 983）
+- `tb_home_clean.js` —— 首页 newface 响应净化脚本，插件通过 `script("tb_home_clean.js", {${debug}})` 调用
+
+## 安装
+
+1. Loon → 配置 → 插件 → 右上角 + → 从文件导入，选 `TB-AdClean.lpx`。
+2. 把 `tb_home_clean.js` 放进 Loon 的脚本目录（与插件同级的相对路径即可）。
+   如果不方便本地放文件，把插件里那行改成你的远程地址：
+   `script("https://raw.githubusercontent.com/you/repo/main/tb_home_clean.js", {${debug}})`
+3. 确认 MitM 已生效：证书已安装并在「设置 → 证书信任设置」里信任；
+   `[MitM] hostname` 会与主配置合并，无需在主配置里再抄一遍。
+4. 插件详情页打开「调试日志」，刷一次淘宝首页，在 Loon 日志里搜 `[tb_home_clean]`。
+
+## 相对原始草稿改了什么
+
+| 问题 | 处理 |
+| --- | --- |
+| 旧 Rewrite 语法（`^url ... reject-200`） | 改成 `request if ${url} ~= /.../ then reject(200)` |
+| 旧 `reject`（直接断开）新语法里没有对应 Action | AMDC 那条改成 `reject(404)`；要静默丢包就给规则换 `REJECT-DROP` |
+| `logConfig.do` 用 reject-200 返回空 Body，客户端可能 JSON 解析失败后重试 | 改用 `reject_dict(200)`，返回 `{}` |
+| 旧 Script 语法 + `requires-body` | 改成 `response if ... then script(...) with requires_body=true`（下划线） |
+| 草稿里只有脚本路径，没有脚本本体 | 补 `tb_home_clean.js` |
+| `DOMAIN,adashx.m.taobao.com` 写了两遍 | 去重 |
+| 缺元数据 | 补 `#!date` `#!system` `#!loon_version = 3.5.1(983)`（拦住不支持新语法的旧版本） |
+| 段名大小写不统一 | 统一为文档口径 `[MitM]` |
+| 无法调试 | 加 `[Argument] debug` 开关，脚本可打印每次删掉的节点路径 |
+
+## 脚本能删什么
+
+`DROP_KEYS`（整块删除的键名）、`DROP_TEXT`（文案命中：双11/双12/大促/直播间…）、
+`DROP_TYPE`（节点自报 type 是 ad/marketing/promotion/live 等）三组规则，
+在文件顶部按需增删。默认策略是「宁可少删」：只删明确带营销身份的节点，其余原样透传。
+
+已用假 payload 验证：`banner`（双12）、`liveCard`、`marketing` 键、标题含「双12」的商品被删，
+正常卡片与 toolbar 保留；解析失败 / 非 JSON / 体积 > 2MB 时原样放行。
+
+## 已知风险
+
+- `evo.m.taobao.com`（端智能）、`ugcdn.taobao.com`（图片 CDN）、`sjarvis.taobao.com`（端上算法包）
+  被整域拦截后，可能出现推荐不准、图片加载失败。建议先单独关掉这几条观察。
+- 域名 REJECT 在默认 `dns-reject-mode = NoAnswer` 下会让 App 反复重试；想更干净可在主配置设
+  `dns-reject-mode = NXDomain`，或把这批规则换成 `REJECT-DROP`。
+- 首页接口结构随时会变；`tb_home_clean.js` 失效时先看调试日志里 `removed 0 node(s)`。
+
+## 分发
+
+只有通过 URL 安装才需要 `#!source`：把用户实际填写的完整 URL 做 SHA-256 写进插件头即可
+（`printf '%s' '<url>' | shasum -a 256`），用于提示「当前下载地址是否作者指定地址」，不是签名。
