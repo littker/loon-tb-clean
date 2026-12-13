@@ -10,15 +10,11 @@
 debug = switch,false,type=boolean,tag=调试日志,desc=开启后在 Loon 日志中打印被删除的营销节点路径与条数
 
 [Rule]
-# === 0. 强制 QUIC 降级为 TCP，使 HTTPS 可被 MitM；并封 AMDC 调度 IP ===
-# 必须放在最前面：QUIC 一旦握手成功就不会走 TLS，MitM 无从解密
+# === 1. 强制屏蔽淘宝系 QUIC (UDP 443)，逼迫降级为标准 HTTPS 以便 MitM 抓包 ===
+# 必须放在最前面：QUIC 握手不发 TLS ClientHello，MitM 拿不到明文
 AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
 AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
-# no-resolve：纯 IP 规则，目标本来就是 IP，不为此做 DNS；去掉会拖慢整条规则链
-IP-CIDR,59.82.34.255/32,REJECT,no-resolve
-IP-CIDR,59.82.9.145/32,REJECT,no-resolve
-
-# === 1. 屏蔽 HTTPDNS 调度（强制淘宝走标准 HTTPS，MitM 才生效） ===
+# AMDC 调度域名（HTTPDNS 出口），封掉才能逼客户端走标准 HTTPS
 DOMAIN,amdc.m.taobao.com,REJECT
 
 # === 2. 阿里妈妈广告与广告视频流 ===
@@ -66,6 +62,8 @@ request if ${url} ~= /^http:\/\/\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\/amdc\/mobileDi
 # 直播榜单页与会场预加载：返回 200 空 Body，webview 直接空白而不是报错
 request if ${url} ~= /^https:\/\/web\.m\.taobao\.com\/app\/mtb\/live-commodity-rank-new\// then reject(200)
 request if ${url} ~= /^https:\/\/pages-fast\.m\.taobao\.com\/wow\/a\/act\/tmall\/dailygroup\/.*tl-isLiveHomeTab=true/ then reject(200)
+# 首页「大促横通」大卡片（双12消费券横幅等）：匹配 hengtong / dacuka 两种命名
+request if ${url} ~= /^https:\/\/pages-fast\.m\.taobao\.com\/wow\/a\/act\/tmall\/.*(hengtong|dacuka)/i then reject(200)
 # 支付宝 SDK 日志配置：返回 {} 而不是空 Body，避免客户端 JSON 解析报错后重试
 request if ${url} ~= /^https:\/\/gw\.alipayobjects\.com\/config\/loggw\/logConfig\.do/ then reject_dict(200)
 

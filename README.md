@@ -34,8 +34,9 @@ AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
 等价的简化写法是 `PROTOCOL,QUIC,REJECT`（官方示例就是这么写的），区别是前者连非 QUIC 的 UDP/443
 一起拦，后者只拦识别得出的 QUIC。
 
-紧跟其后的两条 `IP-CIDR` 是 AMDC 调度服务器，带 `no-resolve`：它们本来就是 IP 目标，
-不加这个参数会让 Loon 为**每个**域名请求先做一次 DNS 解析才判定规则，规则链一长就明显卡。
+AMDC 调度靠域名规则封住即可；早先写死的两条 `IP-CIDR`（59.82.34.255 / 59.82.9.145）已移除——
+阿里调度 IP 会漂移，写死既拦不全，又得额外加 `no-resolve` 才不会给每个请求做 DNS。
+真正直连 IP 的 HTTP 调度请求，由 `[Rewrite]` 里那条 IP 正则兜底。
 
 ## 相对原始草稿改了什么
 
