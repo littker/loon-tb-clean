@@ -37,6 +37,10 @@ https://raw.githubusercontent.com/littker/loon-tb-clean/main/TB-AdClean.lpx
   Loon 仍然兼容读取，但按文档口径新配置应写表达式语法；改这份文件时别混心态。
 - `argument=[{...},{...}]` 这种方括号列表写法是上游在用的形式；当前文档里旧语法的示例是
   `argument={a,b}`。如果升级 Loon 后发现「首页精简」那几条不生效，先怀疑这里。
+- `[Rule]` 顶部三条 `DOMAIN-SUFFIX,(alipay.com|alipayobjects.com|antgroup.com),DIRECT` 是给
+  `IP-ASN,37963` 让路的白名单。两点要说清：文档口径下**域名规则的优先级本来就高于 IP 规则**
+  （目标为域名时先匹配域名规则），所以这三条放哪里都不会被 IP-ASN 抢走，放最前面只是把意图写显式；
+  而**裸 IP 连接**（无域名、无 SNI）三条都命中不了，IP-ASN 照杀——这种流量规则层救不了。
 - 两条 `IP-ASN,37963` 规则都按 ASN 命中，**不区分 App**：
   37963 是阿里主 ASN，凡解析到阿里 IP 的都算，包括支付宝、钉钉、饿了么等共用阿里 CDN 的服务。
 
