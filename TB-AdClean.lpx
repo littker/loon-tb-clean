@@ -63,7 +63,7 @@ request if ${url} ~= /^https:\/\/gw\.alipayobjects\.com\/config\/loggw\/logConfi
 
 [Script]
 # 改写首页 newface 响应，移除红框营销卡、大促横幅与直播入口
-response if ${url} ~= /^https:\/\/(guide-acs|acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.newface\.awesome\.get\// then script("tb_home_clean.js", {${debug}}) with timeout=20, requires_body=true, tag="淘宝首页红框净化"
+response if ${url} ~= /^https:\/\/(guide-acs|acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.newface\.awesome\.get\// then script("https://raw.githubusercontent.com/littker/loon-tb-clean/main/tb_home_clean.js", {${debug}}) with timeout=20, requires_body=true, tag="淘宝首页红框净化"
 
 [MitM]
 hostname = guide-acs.m.taobao.com, acs.m.taobao.com, web.m.taobao.com, pages-fast.m.taobao.com, gw.alipayobjects.com

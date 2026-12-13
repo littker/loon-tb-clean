@@ -7,10 +7,15 @@
 
 ## 安装
 
-1. Loon → 配置 → 插件 → 右上角 + → 从文件导入，选 `TB-AdClean.lpx`。
-2. 把 `tb_home_clean.js` 放进 Loon 的脚本目录（与插件同级的相对路径即可）。
-   如果不方便本地放文件，把插件里那行改成你的远程地址：
-   `script("https://raw.githubusercontent.com/you/repo/main/tb_home_clean.js", {${debug}})`
+1. Loon → 配置 → 插件 → 右上角 + → 从 URL 导入，粘贴：
+
+   ```
+   https://raw.githubusercontent.com/littker/loon-tb-clean/main/TB-AdClean.lpx
+   ```
+
+2. 插件里的 Script 已指向本仓库的 raw 地址，不需要再手动放脚本文件。
+   换成自己的 fork 或改成本地文件时，改这一行即可：
+   `script("https://raw.githubusercontent.com/littker/loon-tb-clean/main/tb_home_clean.js", {${debug}})`
 3. 确认 MitM 已生效：证书已安装并在「设置 → 证书信任设置」里信任；
    `[MitM] hostname` 会与主配置合并，无需在主配置里再抄一遍。
 4. 插件详情页打开「调试日志」，刷一次淘宝首页，在 Loon 日志里搜 `[tb_home_clean]`。
