@@ -27,6 +27,8 @@ tab_hide_chaowan = switch,true,tag=隐藏顶栏「潮玩」,desc=开启后移除
 mine_hide_coupon_card = switch,true,tag=我的淘宝隐藏「领券中心」,desc=开启后移除我的淘宝「领券中心」卡片，关闭即可恢复显示
 
 [Rule]
+# 阿里纯 IP 的 443 私有长连接（非标准 HTTPS）：杀掉，保留正常 HTTPS
+AND,((IP-ASN,37963),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT
 DOMAIN,amdc.m.taobao.com,REJECT
 DOMAIN,amdc.wapa.taobao.com,REJECT
 AND,((IP-ASN,37963),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT

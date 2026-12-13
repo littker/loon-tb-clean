@@ -37,9 +37,20 @@ https://raw.githubusercontent.com/littker/loon-tb-clean/main/TB-AdClean.lpx
   Loon 仍然兼容读取，但按文档口径新配置应写表达式语法；改这份文件时别混心态。
 - `argument=[{...},{...}]` 这种方括号列表写法是上游在用的形式；当前文档里旧语法的示例是
   `argument={a,b}`。如果升级 Loon 后发现「首页精简」那几条不生效，先怀疑这里。
-- `AND,((IP-ASN,37963),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT` 是**一刀切**：37963 是阿里主 ASN，
-  它会把所有解析到阿里 IP 的 UDP/443 全部拒掉（包括其他 App 走阿里 CDN 的 QUIC）。
-  只想管淘宝的话，把这条换成 `AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT`。
+- 两条 `IP-ASN,37963` 规则都按 ASN 命中，**不区分 App**：
+  37963 是阿里主 ASN，凡解析到阿里 IP 的都算，包括支付宝、钉钉、饿了么等共用阿里 CDN 的服务。
+
+  `AND,((IP-ASN,37963),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT`
+  → 拒掉所有阿里 IP 的 UDP/443（QUIC 全灭）。
+
+  `AND,((IP-ASN,37963),(DEST-PORT,443),(NOT,((PROTOCOL,HTTPS)))),REJECT`
+  → 拒掉阿里 IP 上 `443` 且**未被识别为 HTTPS** 的连接。注意 `NOT,((PROTOCOL,HTTPS))`
+  的判定依赖 Loon 能否认出这是 HTTP over TLS：TLS 1.3 无 SNI、或自定义私有 TLS 封装的长连接
+  都可能落进「非 HTTPS」被误杀；反过来，如果某个私有协议恰好伪装成标准 HTTPS，这条就拦不到。
+  它是**启发式**规则，不是精确匹配。
+
+  只想管淘宝、不牵连其他阿里系 App 的话，把第一条换成
+  `AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT`。
 - `[Rule]` 里 `atoken.m.taobao.com`、`ossgw.alicdn.com`、`hudong.alicdn.com` 是 **DIRECT**，
   不是拦截——保留原样，别当成广告域删了。
 
