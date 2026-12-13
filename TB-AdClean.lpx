@@ -10,6 +10,14 @@
 debug = switch,false,type=boolean,tag=调试日志,desc=开启后在 Loon 日志中打印被删除的营销节点路径与条数
 
 [Rule]
+# === 0. 强制 QUIC 降级为 TCP，使 HTTPS 可被 MitM；并封 AMDC 调度 IP ===
+# 必须放在最前面：QUIC 一旦握手成功就不会走 TLS，MitM 无从解密
+AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
+AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
+# no-resolve：纯 IP 规则，目标本来就是 IP，不为此做 DNS；去掉会拖慢整条规则链
+IP-CIDR,59.82.34.255/32,REJECT,no-resolve
+IP-CIDR,59.82.9.145/32,REJECT,no-resolve
+
 # === 1. 屏蔽 HTTPDNS 调度（强制淘宝走标准 HTTPS，MitM 才生效） ===
 DOMAIN,amdc.m.taobao.com,REJECT
 

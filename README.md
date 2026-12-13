@@ -3,7 +3,7 @@
 两个文件：
 
 - `TB-AdClean.lpx` —— 插件本体（新版 Rewrite / Script 表达式语法，需 Loon ≥ 3.5.1 build 983）
-- `tb_home_clean.js` —— 首页 newface 响应净化脚本，插件通过 `script("tb_home_clean.js", {${debug}})` 调用
+- `tb_home_clean.js` —— 首页 newface 响应净化脚本，插件通过 raw URL 引用并按需传入 `{debug}`
 
 ## 安装
 
@@ -19,6 +19,23 @@
 3. 确认 MitM 已生效：证书已安装并在「设置 → 证书信任设置」里信任；
    `[MitM] hostname` 会与主配置合并，无需在主配置里再抄一遍。
 4. 插件详情页打开「调试日志」，刷一次淘宝首页，在 Loon 日志里搜 `[tb_home_clean]`。
+
+## 为什么最前面有 QUIC 规则
+
+淘宝走 QUIC（UDP/443）时根本不发 TLS ClientHello，MitM 拿不到明文，首页脚本也就无从改写。
+所以两条 `AND` 规则把 taobao.com / alicdn.com 的 UDP/443 直接 REJECT，逼客户端回落 TCP + TLS：
+
+```
+AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
+AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
+```
+
+这两条必须排在 `[Rule]` 最前——否则后面的 `DOMAIN-SUFFIX` 先命中、流量已经按 QUIC 转发走了。
+等价的简化写法是 `PROTOCOL,QUIC,REJECT`（官方示例就是这么写的），区别是前者连非 QUIC 的 UDP/443
+一起拦，后者只拦识别得出的 QUIC。
+
+紧跟其后的两条 `IP-CIDR` 是 AMDC 调度服务器，带 `no-resolve`：它们本来就是 IP 目标，
+不加这个参数会让 Loon 为**每个**域名请求先做一次 DNS 解析才判定规则，规则链一长就明显卡。
 
 ## 相对原始草稿改了什么
 
@@ -50,6 +67,8 @@
 - 域名 REJECT 在默认 `dns-reject-mode = NoAnswer` 下会让 App 反复重试；想更干净可在主配置设
   `dns-reject-mode = NXDomain`，或把这批规则换成 `REJECT-DROP`。
 - 首页接口结构随时会变；`tb_home_clean.js` 失效时先看调试日志里 `removed 0 node(s)`。
+- QUIC 全量 REJECT 后，首个请求会多一次 TCP 重连（约几十到几百毫秒），视频类可能要等回落；
+  如果某个业务因此变慢，把 alicdn 那条去掉、只保留 taobao.com 试试。
 
 ## 分发
 
