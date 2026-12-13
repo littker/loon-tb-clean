@@ -1,75 +1,69 @@
 # 淘宝自制净化插件（Loon）
 
-两个文件：
+当前版本：**精简高效版**——只做规则拦截 + 5 条 Rewrite，不再挂首页脚本，也不再拦 QUIC。
 
-- `TB-AdClean.lpx` —— 插件本体（新版 Rewrite / Script 表达式语法，需 Loon ≥ 3.5.1 build 983）
-- `tb_home_clean.js` —— 首页 newface 响应净化脚本，插件通过 raw URL 引用并按需传入 `{debug}`
+- `TB-AdClean.lpx` —— 插件本体（新版 Rewrite 表达式语法，需 Loon ≥ 3.5.1 build 983）
+- `tb_home_clean.js` —— 首页 newface 净化脚本，**当前插件未引用**，保留给需要时回挂
 
 ## 安装
 
-1. Loon → 配置 → 插件 → 右上角 + → 从 URL 导入，粘贴：
-
-   ```
-   https://raw.githubusercontent.com/littker/loon-tb-clean/main/TB-AdClean.lpx
-   ```
-
-2. 插件里的 Script 已指向本仓库的 raw 地址，不需要再手动放脚本文件。
-   换成自己的 fork 或改成本地文件时，改这一行即可：
-   `script("https://raw.githubusercontent.com/littker/loon-tb-clean/main/tb_home_clean.js", {${debug}})`
-3. 确认 MitM 已生效：证书已安装并在「设置 → 证书信任设置」里信任；
-   `[MitM] hostname` 会与主配置合并，无需在主配置里再抄一遍。
-4. 插件详情页打开「调试日志」，刷一次淘宝首页，在 Loon 日志里搜 `[tb_home_clean]`。
-
-## 为什么最前面有 QUIC 规则
-
-淘宝走 QUIC（UDP/443）时根本不发 TLS ClientHello，MitM 拿不到明文，首页脚本也就无从改写。
-所以两条 `AND` 规则把 taobao.com / alicdn.com 的 UDP/443 直接 REJECT，逼客户端回落 TCP + TLS：
+Loon → 配置 → 插件 → 右上角 + → 从 URL 导入：
 
 ```
+https://raw.githubusercontent.com/littker/loon-tb-clean/main/TB-AdClean.lpx
+```
+
+要求 MitM 已生效：证书安装并在「设置 → 证书信任设置」里信任。
+`[MitM] hostname` 会与主配置合并，无需在主配置里再抄一遍。
+
+## 这一版拦什么
+
+| 分组 | 内容 |
+| --- | --- |
+| 1. 阿里妈妈 | `tanx.com` 整域、两条 `cloudvideocdn` 广告视频流 |
+| 2. 弹窗与小组件 | `poplayer.template.alibaba.com`、`ugcdn.taobao.com`、`evo.m.taobao.com`、`yixiu-abtest.alicdn.com` |
+| 3. 直播 | 15 条直播/RTC/算法包域名 + `AND,((PROTOCOL,UDP),(DEST-PORT,1106))` 备用 UDP 线路 |
+| 4. 埋点 | `mmstat.com`、`adashx`、`h-adashx`、`alimelog`、`mtl`、`acjs`、`ark-cls` 等 |
+
+Rewrite 5 条：直播榜单页、直播会场预加载、大促横通页（`hengtong|dacuka`）、支付宝 `logConfig.do`（回 `{}`）、
+阿里前端埋点脚本 `d.alicdn.com/alilog/`（回 200 空 Body）。
+
+## 与上一版相比，删掉了什么（会影响效果，请知悉）
+
+| 删除项 | 后果 |
+| --- | --- |
+| `AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443))` 及 alicdn 同款 | 淘宝可以继续走 QUIC，**QUIC 流量不进 TLS，MitM 解不出明文**，本插件 5 条 Rewrite 在 QUIC 连接上不生效 |
+| `DOMAIN,amdc.m.taobao.com,REJECT` 与 AMDC 的 IP 正则 Rewrite | HTTPDNS 调度不再被封，客户端可能绕过标准 HTTPS，同样是「Rewrite 可能不生效」 |
+| `[Script]` 整段 | 首页红框营销卡、双12 横幅不再从 JSON 里摘除，只能靠上面的 Rule/Rewrite 挡请求 |
+| `[MitM] hostname` 里的 `acs.m.taobao.com` / `guide-acs.m.taobao.com` | 仅影响脚本，没有脚本时无影响 |
+
+想恢复首页净化，把这两行加回去即可（脚本已在仓库里）：
+
+```ini
+[Script]
+response if ${url} ~= /^https:\/\/(guide-acs|acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.newface\.awesome\.get\// then script("https://raw.githubusercontent.com/littker/loon-tb-clean/main/tb_home_clean.js", {}) with timeout=20, requires_body=true, tag="淘宝首页红框净化"
+
+[MitM]
+hostname = web.m.taobao.com, pages-fast.m.taobao.com, gw.alipayobjects.com, d.alicdn.com, guide-acs.m.taobao.com, acs.m.taobao.com
+```
+
+想恢复 QUIC 强制降级，在 `[Rule]` 最前面加回：
+
+```ini
 AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
 AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
 ```
 
-这两条必须排在 `[Rule]` 最前——否则后面的 `DOMAIN-SUFFIX` 先命中、流量已经按 QUIC 转发走了。
-等价的简化写法是 `PROTOCOL,QUIC,REJECT`（官方示例就是这么写的），区别是前者连非 QUIC 的 UDP/443
-一起拦，后者只拦识别得出的 QUIC。
-
-AMDC 调度靠域名规则封住即可；早先写死的两条 `IP-CIDR`（59.82.34.255 / 59.82.9.145）已移除——
-阿里调度 IP 会漂移，写死既拦不全，又得额外加 `no-resolve` 才不会给每个请求做 DNS。
-真正直连 IP 的 HTTP 调度请求，由 `[Rewrite]` 里那条 IP 正则兜底。
-
-## 相对原始草稿改了什么
-
-| 问题 | 处理 |
-| --- | --- |
-| 旧 Rewrite 语法（`^url ... reject-200`） | 改成 `request if ${url} ~= /.../ then reject(200)` |
-| 旧 `reject`（直接断开）新语法里没有对应 Action | AMDC 那条改成 `reject(404)`；要静默丢包就给规则换 `REJECT-DROP` |
-| `logConfig.do` 用 reject-200 返回空 Body，客户端可能 JSON 解析失败后重试 | 改用 `reject_dict(200)`，返回 `{}` |
-| 旧 Script 语法 + `requires-body` | 改成 `response if ... then script(...) with requires_body=true`（下划线） |
-| 草稿里只有脚本路径，没有脚本本体 | 补 `tb_home_clean.js` |
-| `DOMAIN,adashx.m.taobao.com` 写了两遍 | 去重 |
-| 缺元数据 | 补 `#!date` `#!system` `#!loon_version = 3.5.1(983)`（拦住不支持新语法的旧版本） |
-| 段名大小写不统一 | 统一为文档口径 `[MitM]` |
-| 无法调试 | 加 `[Argument] debug` 开关，脚本可打印每次删掉的节点路径 |
-
-## 脚本能删什么
-
-`DROP_KEYS`（整块删除的键名）、`DROP_TEXT`（文案命中：双11/双12/大促/直播间…）、
-`DROP_TYPE`（节点自报 type 是 ad/marketing/promotion/live 等）三组规则，
-在文件顶部按需增删。默认策略是「宁可少删」：只删明确带营销身份的节点，其余原样透传。
-
-已用假 payload 验证：`banner`（双12）、`liveCard`、`marketing` 键、标题含「双12」的商品被删，
-正常卡片与 toolbar 保留；解析失败 / 非 JSON / 体积 > 2MB 时原样放行。
-
 ## 已知风险
 
+- `AND,((PROTOCOL,UDP),(DEST-PORT,1106)),REJECT` 不限域名，任何走 UDP/1106 的业务都会被拦；
+  如果有别的 App 用这个端口，行为会受影响。
 - `evo.m.taobao.com`（端智能）、`ugcdn.taobao.com`（图片 CDN）、`sjarvis.taobao.com`（端上算法包）
-  被整域拦截后，可能出现推荐不准、图片加载失败。建议先单独关掉这几条观察。
+  整域拦截后可能出现推荐不准、图片加载失败，建议先单独关掉这几条观察。
+- `d.alicdn.com/alilog/` 返回 200 空 Body：页面脚本标签会加载到空文件，一般不报错；
+  如果某页面白屏，先把这条注释掉再看。
 - 域名 REJECT 在默认 `dns-reject-mode = NoAnswer` 下会让 App 反复重试；想更干净可在主配置设
   `dns-reject-mode = NXDomain`，或把这批规则换成 `REJECT-DROP`。
-- 首页接口结构随时会变；`tb_home_clean.js` 失效时先看调试日志里 `removed 0 node(s)`。
-- QUIC 全量 REJECT 后，首个请求会多一次 TCP 重连（约几十到几百毫秒），视频类可能要等回落；
-  如果某个业务因此变慢，把 alicdn 那条去掉、只保留 taobao.com 试试。
 
 ## 分发
 

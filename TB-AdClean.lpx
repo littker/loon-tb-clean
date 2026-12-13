@@ -1,34 +1,25 @@
 #!name = 淘宝自制净化插件
-#!desc = 拦截红框营销区与双12横幅、阿里妈妈广告、弹窗、直播流及埋点上报
+#!desc = 精简高效版：拦截阿里妈妈广告、PopLayer弹窗、小组件引导、淘宝直播流（含UDP 1106后门）及埋点上报
 #!date = 2026-12-13
 #!system = iOS,iPadOS,macOS
 #!loon_version = 3.5.1(983)
 #!tag = 去广告
 #!type = normal
 
-[Argument]
-debug = switch,false,type=boolean,tag=调试日志,desc=开启后在 Loon 日志中打印被删除的营销节点路径与条数
-
 [Rule]
-# === 1. 强制屏蔽淘宝系 QUIC (UDP 443)，逼迫降级为标准 HTTPS 以便 MitM 抓包 ===
-# 必须放在最前面：QUIC 握手不发 TLS ClientHello，MitM 拿不到明文
-AND,((DOMAIN-SUFFIX,taobao.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
-AND,((DOMAIN-SUFFIX,alicdn.com),(PROTOCOL,UDP),(DEST-PORT,443)),REJECT
-# AMDC 调度域名（HTTPDNS 出口），封掉才能逼客户端走标准 HTTPS
-DOMAIN,amdc.m.taobao.com,REJECT
-
-# === 2. 阿里妈妈广告与广告视频流 ===
+# === 1. 阿里妈妈广告与广告视频流 ===
 DOMAIN-SUFFIX,tanx.com,REJECT
 DOMAIN,alimama.cloudvideocdn.taobao.com,REJECT
 DOMAIN,mamasearchad.cloudvideocdn.taobao.com,REJECT
 
-# === 3. 弹窗配置与桌面小组件引导 ===
+# === 2. 弹窗配置与桌面小组件引导 ===
 DOMAIN,poplayer.template.alibaba.com,REJECT
 DOMAIN,ugcdn.taobao.com,REJECT
 DOMAIN,evo.m.taobao.com,REJECT
 DOMAIN,yixiu-abtest.alicdn.com,REJECT
 
-# === 4. 淘宝直播卡片、视频流、弹幕与算法包 ===
+# === 3. 淘宝直播视频流、弹幕、算法包与 UDP 1106 备用线路 ===
+AND,((PROTOCOL,UDP),(DEST-PORT,1106)),REJECT
 DOMAIN,ald-lamp.alicdn.com,REJECT
 DOMAIN,liveca.alicdn.com,REJECT
 DOMAIN,livecb.alicdn.com,REJECT
@@ -45,7 +36,7 @@ DOMAIN,live-spare.alicdn.com,REJECT
 DOMAIN,sjarvis.taobao.com,REJECT
 DOMAIN,moq-proxy-live.qianwen.com,REJECT
 
-# === 5. 埋点、监控与日志上报 ===
+# === 4. 埋点、监控与日志上报 ===
 DOMAIN-SUFFIX,mmstat.com,REJECT
 DOMAIN,h-adashx.ut.taobao.com,REJECT
 DOMAIN,adashx.m.taobao.com,REJECT
@@ -57,19 +48,13 @@ DOMAIN,ark-cls.cn-hangzhou.log.aliyuncs.com,REJECT
 DOMAIN,app-monitor.ele.me,REJECT
 
 [Rewrite]
-# 直连 IP 的 HTTP AMDC 调度请求（绕过了 MitM 的那部分），直接 404
-request if ${url} ~= /^http:\/\/\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\/amdc\/mobileDispatch/i then reject(404)
-# 直播榜单页与会场预加载：返回 200 空 Body，webview 直接空白而不是报错
+# 拦截直播榜单、直播会场与大促横通页预加载
 request if ${url} ~= /^https:\/\/web\.m\.taobao\.com\/app\/mtb\/live-commodity-rank-new\// then reject(200)
 request if ${url} ~= /^https:\/\/pages-fast\.m\.taobao\.com\/wow\/a\/act\/tmall\/dailygroup\/.*tl-isLiveHomeTab=true/ then reject(200)
-# 首页「大促横通」大卡片（双12消费券横幅等）：匹配 hengtong / dacuka 两种命名
 request if ${url} ~= /^https:\/\/pages-fast\.m\.taobao\.com\/wow\/a\/act\/tmall\/.*(hengtong|dacuka)/i then reject(200)
-# 支付宝 SDK 日志配置：返回 {} 而不是空 Body，避免客户端 JSON 解析报错后重试
+# 拦截支付宝 SDK 日志配置与阿里前端埋点脚本
 request if ${url} ~= /^https:\/\/gw\.alipayobjects\.com\/config\/loggw\/logConfig\.do/ then reject_dict(200)
-
-[Script]
-# 改写首页 newface 响应，移除红框营销卡、大促横幅与直播入口
-response if ${url} ~= /^https:\/\/(guide-acs|acs)\.m\.taobao\.com\/gw\/mtop\.taobao\.wireless\.home\.newface\.awesome\.get\// then script("https://raw.githubusercontent.com/littker/loon-tb-clean/main/tb_home_clean.js", {${debug}}) with timeout=20, requires_body=true, tag="淘宝首页红框净化"
+request if ${url} ~= /^https:\/\/d\.alicdn\.com\/alilog\// then reject(200)
 
 [MitM]
-hostname = guide-acs.m.taobao.com, acs.m.taobao.com, web.m.taobao.com, pages-fast.m.taobao.com, gw.alipayobjects.com
+hostname = web.m.taobao.com, pages-fast.m.taobao.com, gw.alipayobjects.com, d.alicdn.com
